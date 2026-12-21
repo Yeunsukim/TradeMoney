@@ -127,9 +127,9 @@ function renderPicks() {
   const short = t.picks.length < 10 ? `오늘은 기준(${t.pick_min}점)을 넘은 종목이 ${t.picks.length}개뿐입니다. 억지로 채우지 않았습니다.` : "";
   return `
     <div class="idx">${idx}</div>
-    <div class="sec"><h2><i class="fa-solid fa-heart-pulse" style="color:var(--cyan)"></i> 내 스타일</h2><small>쌍바닥 + 기업가치 좋음</small></div>
-    ${t.mystyle.length ? t.mystyle.map((p) => card(p, true)).join("") : `<div class="note">오늘은 조건(쌍바닥 + 저평가 + 나쁜 뉴스 없음)에 맞는 종목이 없습니다.</div>`}
+    ${renderStyle(t)}
     <div class="sec"><h2><i class="fa-solid fa-ranking-star" style="color:var(--violet)"></i> 오늘의 추천</h2><small>${t.universe}종목 분석</small></div>
+    <div class="note">모양 한 가지가 아니라 <b>종합점수(기업가치 30% · 차트 35% · 뉴스 20% · 미국장 15%)</b>가 ${t.pick_min}점 이상인 종목만 점수 순으로 보여 줍니다. 매도 신호이거나 기대수익이 손절 폭보다 작은 종목은 뺍니다.</div>
     ${short ? `<div class="note">${short}</div>` : ""}
     ${t.picks.map((p) => card(p)).join("") || empty("기준을 넘은 종목이 없습니다", "fa-face-meh")}
     <div class="sec"><h2><i class="fa-solid fa-bullhorn" style="color:var(--warn)"></i> 오늘의 찌라시 · 특징주</h2><small>확인 안 된 이야기 포함</small></div>
@@ -349,6 +349,79 @@ const SHAPES = [
   ["aligned", "정배열 전환", "5·20·60·120일선이 위에서부터 차례로 정렬된 상승 추세 모양. '지금 만들어지는 중'을 켜면 최근 5일 안에 막 정배열로 바뀐 종목만 나옵니다."],
   ["rsi_rebound", "과매도 반등", "너무 많이 빠졌다(RSI 30 아래)가 막 반등하기 시작한 모양. 위험도 큼."],
 ];
+/* 목록 한 줄 (모양 탭 · 내 스타일 공용) */
+function stockRow(a, showProg) {
+  return `
+      <div class="item" ${a.file ? `data-code="${a.code}"` : ""}>
+        <div class="grow">
+          <div class="row"><span class="name">${esc(a.name)}</span><span class="code">${a.code}</span></div>
+          <div class="small">${esc(a.industry || "")} · PER ${fmt(a.per, 1)} · PBR ${fmt(a.pbr, 2)} · ROE ${fmt(a.roe, 1)}%</div>
+          <div class="small">기업가치 ${a.vs}점 ${a.gv ? '<span class="good">✔ 좋음</span>' : '<span class="bad">· 보통 이하</span>'}</div>
+          <div class="small">매수 구간 <b class="good">${fmt(a.buy_low)}~${fmt(a.buy_high)}</b></div>
+          <div>${a.pn.map((n) => `<span class="chip ${n.includes("쌍바닥") ? "db" : ""}">${esc(n)}</span>`).join("")}${a.pe?.length ? '<span class="chip" style="background:rgba(34,227,165,.15);color:var(--buy)">지금 형성 중</span>' : ""}</div>
+          ${showProg && a.prog != null ? `<div class="small">반등 진행 ${a.prog}%</div><div class="bar" style="width:140px"><i style="width:${a.prog}%;background:var(--grad)"></i></div>` : ""}
+        </div>
+        <div style="text-align:right">
+          <div class="price num ${cls(a.chg)}" data-px="${a.code}">${fmt(a.close)}</div>
+          <div class="num small ${cls(a.chg)}" data-pc="${a.code}">${pct(a.chg)}</div>
+          <div style="margin-top:3px">${badge(a.state)}</div><div class="small">${a.total}점</div>
+        </div>
+      </div>`;
+}
+
+/* ---------- 내 스타일 (내가 고르는 조건) ---------- */
+const STYLE_DEFAULT = { shapes: ["double_bottom"], early: false, value: true, buy: false, news: true };
+let myStyle = (() => { try { return { ...STYLE_DEFAULT, ...JSON.parse(localStorage.getItem("tm_style") || "{}") }; } catch { return { ...STYLE_DEFAULT }; } })();
+let styleOpen = false;
+const saveStyle = () => localStorage.setItem("tm_style", JSON.stringify(myStyle));
+function styleList(t) {
+  const s = myStyle;
+  let list = t.all.filter((a) => a.state !== "매도");
+  if (s.shapes.length) list = list.filter((a) => s.shapes.some((k) => (s.early ? a.pe : a.pk)?.includes(k)));
+  if (s.value) list = list.filter((a) => a.gv);
+  if (s.buy) list = list.filter((a) => a.state === "매수");
+  if (s.news) list = list.filter((a) => (a.ns ?? 50) >= 40);
+  const order = (a) => (a.state === "매수" ? 0 : 1);
+  return list.sort((a, b) => order(a) - order(b) || (b.pe?.length ? 1 : 0) - (a.pe?.length ? 1 : 0) || b.total - a.total);
+}
+function styleSummary() {
+  const s = myStyle;
+  const names = s.shapes.map((k) => SHAPES.find((x) => x[0] === k)?.[1]).filter(Boolean);
+  const parts = [names.length ? names.join(" / ") : "모양 상관없음"];
+  if (s.early) parts.push("지금 형성 중");
+  if (s.value) parts.push("기업가치 좋음");
+  if (s.buy) parts.push("매수 신호만");
+  return parts.join(" + ");
+}
+function renderStyle(t) {
+  const list = styleList(t);
+  const shown = list.slice(0, 12);
+  const full = new Map([...t.picks, ...t.mystyle].map((p) => [p.code, p]));
+  const on = (b) => (b ? "on" : "");
+  const panel = styleOpen ? `
+    <div class="card hl">
+      <b>내가 좋아하는 모양 (여러 개 고를 수 있어요)</b>
+      <div class="chips" style="margin-top:6px">${SHAPES.map(([k, n]) => `<button data-sty="shape:${k}" class="${on(myStyle.shapes.includes(k))}">${myStyle.shapes.includes(k) ? "✔ " : ""}${n}</button>`).join("")}</div>
+      <div class="small" style="margin:8px 0 3px"><b>조건</b> (누르면 켜기/끄기)</div>
+      <div class="btns">
+        <button class="btn ${myStyle.early ? "pri" : ""}" data-sty="early">${myStyle.early ? "✔ " : ""}지금 만들어지는 중인 것만</button>
+        <button class="btn ${myStyle.value ? "pri" : ""}" data-sty="value">${myStyle.value ? "✔ " : ""}기업가치 좋은 것만</button>
+        <button class="btn ${myStyle.buy ? "pri" : ""}" data-sty="buy">${myStyle.buy ? "✔ " : ""}매수 신호만</button>
+        <button class="btn ${myStyle.news ? "pri" : ""}" data-sty="news">${myStyle.news ? "✔ " : ""}나쁜 뉴스 제외</button>
+      </div>
+      <div class="small" style="margin-top:6px">매도 신호 종목은 항상 뺍니다. 모양을 하나도 안 고르면 모양은 따지지 않습니다. 뉴스는 AI가 읽은 후보 종목만 판단되고, 나머지는 보통으로 칩니다. 선택은 이 휴대폰에 저장됩니다.</div>
+      <div class="btns"><button class="btn" data-sty="reset">처음 설정(쌍바닥 + 기업가치)으로</button></div>
+    </div>` : "";
+  return `
+    <div class="sec"><h2><i class="fa-solid fa-heart-pulse" style="color:var(--cyan)"></i> 내 스타일</h2>
+      <small>${esc(styleSummary())}</small></div>
+    <div class="btns" style="margin:0 0 6px"><button class="btn ${styleOpen ? "pri" : ""}" data-sty="open"><i class="fa-solid fa-sliders"></i> ${styleOpen ? "설정 닫기" : "내 스타일 정하기"}</button></div>
+    ${panel}
+    ${list.length ? `<div class="small" style="margin:0 2px 6px">조건에 맞는 종목 ${list.length}개${list.length > shown.length ? ` 중 ${shown.length}개 (매수 신호 → 지금 형성 중 → 점수 순)` : " (매수 신호 → 지금 형성 중 → 점수 순)"}</div>
+      ${shown.map((a) => (full.has(a.code) ? card(full.get(a.code), true) : `<div class="card list">${stockRow(a, a.pk.includes("double_bottom"))}</div>`)).join("")}`
+      : `<div class="note">지금 조건에 맞는 종목이 없습니다. 조건을 줄여 보세요(예: "매수 신호만"이나 "지금 만들어지는 중"을 끄기).</div>`}`;
+}
+
 function renderShape() {
   const t = D.today;
   if (!t) return empty("분석 결과가 없습니다", "fa-cloud-arrow-down");
@@ -369,22 +442,7 @@ function renderShape() {
       ${shapeValue ? `<div class="small" style="margin-top:6px">기업가치 좋음 = 흑자(PER 0 초과)이면서 <b>PER이 업종 평균보다 낮거나 PBR 1.2 미만</b>, ROE 5% 이상, 부채비율 200% 미만.</div>` : ""}
       <div class="small" style="margin-top:6px">${shapeEarly ? "이미 상승이 많이 진행된 종목은 빼고, 모양이 막 만들어지는 중이거나 임박한 종목만 보여 줍니다." : "이미 완성돼서 진행된 종목도 모두 보여 줍니다."}</div></div>
     <div class="sec"><h2>${info[1]} 종목</h2><small>${list.length}개 · 매수 신호 → 점수 순</small></div>
-    <div class="card list">${list.map((a) => `
-      <div class="item" ${a.file ? `data-code="${a.code}"` : ""}>
-        <div class="grow">
-          <div class="row"><span class="name">${esc(a.name)}</span><span class="code">${a.code}</span></div>
-          <div class="small">${esc(a.industry || "")} · PER ${fmt(a.per, 1)} · PBR ${fmt(a.pbr, 2)} · ROE ${fmt(a.roe, 1)}%</div>
-          <div class="small">기업가치 ${a.vs}점 ${a.gv ? '<span class="good">✔ 좋음</span>' : '<span class="bad">· 보통 이하</span>'}</div>
-          <div class="small">매수 구간 <b class="good">${fmt(a.buy_low)}~${fmt(a.buy_high)}</b></div>
-          <div>${a.pn.map((n) => `<span class="chip ${n.includes("쌍바닥") ? "db" : ""}">${esc(n)}</span>`).join("")}${a.pe?.length ? '<span class="chip" style="background:rgba(34,227,165,.15);color:var(--buy)">지금 형성 중</span>' : ""}</div>
-          ${shape === "double_bottom" && a.prog != null ? `<div class="small">반등 진행 ${a.prog}% <span class="grow"></span></div><div class="bar" style="width:140px"><i style="width:${a.prog}%;background:var(--grad)"></i></div>` : ""}
-        </div>
-        <div style="text-align:right">
-          <div class="price num ${cls(a.chg)}" data-px="${a.code}">${fmt(a.close)}</div>
-          <div class="num small ${cls(a.chg)}" data-pc="${a.code}">${pct(a.chg)}</div>
-          <div style="margin-top:3px">${badge(a.state)}</div><div class="small">${a.total}점</div>
-        </div>
-      </div>`).join("") || `<div class="note">해당하는 종목이 없습니다.</div>`}</div>
+    <div class="card list">${list.map((a) => stockRow(a, shape === "double_bottom")).join("") || `<div class="note">해당하는 종목이 없습니다.</div>`}</div>
     <div class="disclaimer">모양이 보인다고 반드시 오르지는 않습니다. 상세 화면의 약점·손절가를 꼭 확인하세요.</div>`;
 }
 
@@ -695,7 +753,7 @@ async function refreshAll() {
 
 /* ---------- 누르기 처리 (모두 한 번 누르기) ---------- */
 document.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-tab],[data-act],[data-code],[data-star],[data-mbuy],[data-msell],[data-pmode],[data-shape],[data-sbuy],[data-svalue],[data-searly],[data-tf]");
+  const t = e.target.closest("[data-tab],[data-act],[data-code],[data-star],[data-mbuy],[data-msell],[data-pmode],[data-shape],[data-sty],[data-sbuy],[data-svalue],[data-searly],[data-tf]");
   if (!t) return;
   if (t.dataset.tab) {
     ["#detail", "#search", "#help"].forEach((s) => { $(s).hidden = true; });
@@ -703,6 +761,14 @@ document.addEventListener("click", (e) => {
     tab = t.dataset.tab; render(); pollNow(); return;
   }
   if (t.dataset.shape) { shape = t.dataset.shape; render(); pollNow(); return; }
+  if (t.dataset.sty) {
+    const k = t.dataset.sty;
+    if (k === "open") styleOpen = !styleOpen;
+    else if (k === "reset") myStyle = { ...STYLE_DEFAULT };
+    else if (k.startsWith("shape:")) { const s = k.slice(6); myStyle.shapes = myStyle.shapes.includes(s) ? myStyle.shapes.filter((x) => x !== s) : [...myStyle.shapes, s]; }
+    else myStyle[k] = !myStyle[k];
+    saveStyle(); render(); pollNow(); return;
+  }
   if (t.dataset.svalue) { shapeValue = !shapeValue; render(); pollNow(); return; }
   if (t.dataset.searly) { shapeEarly = !shapeEarly; render(); pollNow(); return; }
   if (t.dataset.sbuy) { shapeBuyOnly = !shapeBuyOnly; render(); pollNow(); return; }
