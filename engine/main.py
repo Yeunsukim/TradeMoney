@@ -206,6 +206,7 @@ def main():
                  "pn": [p["name"] for p in r["chart"]["patterns"] if p["key"] in SHAPE_KEYS],
                  "pe": [p["key"] for p in r["chart"]["patterns"] if p["key"] in SHAPE_KEYS and p.get("early")],
                  "prog": next((p.get("progress") for p in r["chart"]["patterns"] if p["key"] == "double_bottom"), None),
+                 "gv": r["good_value"], "vs": round(r["vscore"]), "roe": r["fund"].get("roe"),
                  "industry": r["industry"], "per": r["fund"].get("per"), "pbr": r["fund"].get("pbr"),
                  "buy_low": r["lv"]["buy_low"], "buy_high": r["lv"]["buy_high"]}
                 for r in sorted(rows.values(), key=lambda r: -r["total"])],

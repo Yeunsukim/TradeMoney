@@ -6,6 +6,7 @@ let tab = "picks";
 let paperMode = "auto";
 let shape = "double_bottom";
 let shapeBuyOnly = false;
+let shapeValue = false;     // 기업가치 좋은 것만
 let shapeEarly = true;     // 기본: 지금 만들어지는 중인 것만
 let tfNow = "일";
 const LIVE = {};          // 실시간 시세 {코드: {price, chg, open, high, low}}
@@ -352,24 +353,28 @@ function renderShape() {
   const t = D.today;
   if (!t) return empty("분석 결과가 없습니다", "fa-cloud-arrow-down");
   const has = (a, k) => (shapeEarly ? a.pe?.includes(k) : a.pk?.includes(k));
-  const cnt = (k) => t.all.filter((a) => has(a, k)).length;
+  const cnt = (k) => t.all.filter((a) => has(a, k) && (!shapeValue || a.gv)).length;
   const info = SHAPES.find((x) => x[0] === shape);
   let list = t.all.filter((a) => has(a, shape));
   if (shapeBuyOnly) list = list.filter((a) => a.state === "매수");
+  if (shapeValue) list = list.filter((a) => a.gv);
   list.sort((a, b) => (a.state === "매수" ? 0 : a.state === "관망" ? 1 : 2) - (b.state === "매수" ? 0 : b.state === "관망" ? 1 : 2) || b.total - a.total);
   return `
     <div class="note">오늘 분석한 ${t.universe}종목 중 차트 모양이 잡힌 종목을 모양별로 모았습니다.</div>
     <div class="chips">${SHAPES.map(([k, n]) => `<button data-shape="${k}" class="${k === shape ? "on" : ""}">${n} <small>${cnt(k)}</small></button>`).join("")}</div>
     <div class="card hl"><b>${info[1]}</b><div class="small" style="margin-top:3px">${info[2]}</div>
       <div class="btns"><button class="btn ${shapeEarly ? "pri" : ""}" data-searly="1">${shapeEarly ? "✔ " : ""}지금 만들어지는 중인 것만</button>
+        <button class="btn ${shapeValue ? "pri" : ""}" data-svalue="1">${shapeValue ? "✔ " : ""}기업가치 좋은 것만</button>
         <button class="btn ${shapeBuyOnly ? "pri" : ""}" data-sbuy="1">${shapeBuyOnly ? "✔ " : ""}매수 신호만</button></div>
+      ${shapeValue ? `<div class="small" style="margin-top:6px">기업가치 좋음 = 흑자(PER 0 초과)이면서 <b>PER이 업종 평균보다 낮거나 PBR 1.2 미만</b>, ROE 5% 이상, 부채비율 200% 미만.</div>` : ""}
       <div class="small" style="margin-top:6px">${shapeEarly ? "이미 상승이 많이 진행된 종목은 빼고, 모양이 막 만들어지는 중이거나 임박한 종목만 보여 줍니다." : "이미 완성돼서 진행된 종목도 모두 보여 줍니다."}</div></div>
     <div class="sec"><h2>${info[1]} 종목</h2><small>${list.length}개 · 매수 신호 → 점수 순</small></div>
     <div class="card list">${list.map((a) => `
       <div class="item" ${a.file ? `data-code="${a.code}"` : ""}>
         <div class="grow">
           <div class="row"><span class="name">${esc(a.name)}</span><span class="code">${a.code}</span></div>
-          <div class="small">${esc(a.industry || "")} · PER ${fmt(a.per, 1)} · PBR ${fmt(a.pbr, 2)}</div>
+          <div class="small">${esc(a.industry || "")} · PER ${fmt(a.per, 1)} · PBR ${fmt(a.pbr, 2)} · ROE ${fmt(a.roe, 1)}%</div>
+          <div class="small">기업가치 ${a.vs}점 ${a.gv ? '<span class="good">✔ 좋음</span>' : '<span class="bad">· 보통 이하</span>'}</div>
           <div class="small">매수 구간 <b class="good">${fmt(a.buy_low)}~${fmt(a.buy_high)}</b></div>
           <div>${a.pn.map((n) => `<span class="chip ${n.includes("쌍바닥") ? "db" : ""}">${esc(n)}</span>`).join("")}${a.pe?.length ? '<span class="chip" style="background:rgba(34,227,165,.15);color:var(--buy)">지금 형성 중</span>' : ""}</div>
           ${shape === "double_bottom" && a.prog != null ? `<div class="small">반등 진행 ${a.prog}% <span class="grow"></span></div><div class="bar" style="width:140px"><i style="width:${a.prog}%;background:var(--grad)"></i></div>` : ""}
@@ -690,7 +695,7 @@ async function refreshAll() {
 
 /* ---------- 누르기 처리 (모두 한 번 누르기) ---------- */
 document.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-tab],[data-act],[data-code],[data-star],[data-mbuy],[data-msell],[data-pmode],[data-shape],[data-sbuy],[data-searly],[data-tf]");
+  const t = e.target.closest("[data-tab],[data-act],[data-code],[data-star],[data-mbuy],[data-msell],[data-pmode],[data-shape],[data-sbuy],[data-svalue],[data-searly],[data-tf]");
   if (!t) return;
   if (t.dataset.tab) {
     ["#detail", "#search", "#help"].forEach((s) => { $(s).hidden = true; });
@@ -698,6 +703,7 @@ document.addEventListener("click", (e) => {
     tab = t.dataset.tab; render(); pollNow(); return;
   }
   if (t.dataset.shape) { shape = t.dataset.shape; render(); pollNow(); return; }
+  if (t.dataset.svalue) { shapeValue = !shapeValue; render(); pollNow(); return; }
   if (t.dataset.searly) { shapeEarly = !shapeEarly; render(); pollNow(); return; }
   if (t.dataset.sbuy) { shapeBuyOnly = !shapeBuyOnly; render(); pollNow(); return; }
   if (t.dataset.tf) {
