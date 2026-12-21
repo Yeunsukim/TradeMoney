@@ -19,12 +19,17 @@
 
 <header class="top">
   <div class="brand"><i class="fa-solid fa-feather-pointed"></i> Trade<b>Money</b></div>
-  <div class="meta" id="meta">불러오는 중…</div>
+  <span class="grow"></span>
+  <button class="icon-btn fsb" data-act="font-down" aria-label="글씨 작게">가<small>−</small></button>
+  <button class="icon-btn fsb" data-act="font-up" aria-label="글씨 크게">가<small>＋</small></button>
+  <button class="icon-btn" data-act="help" aria-label="도움말"><i class="fa-solid fa-circle-question"></i></button>
   <button class="icon-btn" data-act="search" aria-label="종목 검색"><i class="fa-solid fa-magnifying-glass"></i></button>
+  <div class="meta" id="meta">불러오는 중…</div>
 </header>
 
 <main id="view"></main>
 
+<section id="help" class="sheet" hidden></section>
 <section id="detail" class="sheet" hidden></section>
 <section id="search" class="sheet" hidden>
   <div class="sheet-head">
@@ -36,6 +41,7 @@
 
 <nav class="tabs">
   <button data-tab="picks" class="on"><i class="fa-solid fa-wand-magic-sparkles"></i><span>추천</span></button>
+  <button data-tab="shape"><i class="fa-solid fa-chart-line"></i><span>모양</span></button>
   <button data-tab="us"><i class="fa-solid fa-earth-americas"></i><span>미국장</span></button>
   <button data-tab="paper"><i class="fa-solid fa-gamepad"></i><span>모의투자</span></button>
   <button data-tab="record"><i class="fa-solid fa-trophy"></i><span>성적표</span></button>
@@ -43,6 +49,7 @@
 </nav>
 
 <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
+<script src="config.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

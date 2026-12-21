@@ -29,6 +29,7 @@ from config import (CHART_DAYS, N_MYSTYLE, N_NEWS_CANDIDATES, N_PICKS, N_STOCK_F
 from util import now_kst, save_json  # noqa: E402
 
 PICK_MIN_TOTAL = 60   # 이 점수 미만이면 추천하지 않음 (억지로 채우지 않기)
+SHAPE_KEYS = {"double_bottom", "pullback", "box_breakout", "golden_cross", "rsi_rebound"}   # '모양별 보기'에 쓰는 모양
 
 
 def is_trading_day(dt) -> bool:
@@ -170,8 +171,12 @@ def main():
         old.unlink()
     file_codes = {r["code"] for r in sorted(rows.values(), key=lambda r: -r["total"])[:N_STOCK_FILES]}
     file_codes |= {r["code"] for r in picks + mystyle} | set(cand)
+    # 차트 모양이 잡힌 종목은 모두 상세 화면을 만든다 (모양별 목록에서 눌러 볼 수 있게)
+    file_codes |= {c for c, r in rows.items() if any(p["key"] in SHAPE_KEYS for p in r["chart"]["patterns"])}
+    long_hist = data_kr.load_histories(list(file_codes), days=1900)       # 주·월 차트용 5년치
+    log(f"상세 화면 {len(file_codes)}종목 (5년치 일봉 {len(long_hist)}종목)")
     for code in file_codes:
-        save_json(STOCK_DIR / f"{code}.json", stock_detail(rows[code]))
+        save_json(STOCK_DIR / f"{code}.json", stock_detail(rows[code], long_hist.get(code)))
 
     kospi = data_kr.load_index("KS11")
     kosdaq = data_kr.load_index("KQ11")
@@ -194,7 +199,11 @@ def main():
         "picks": [card(r) for r in picks],
         "hot": [h for h in hot["headlines"] if h.get("codes")][:15] + [h for h in hot["headlines"] if not h.get("codes")][:10],
         "all": [{"code": r["code"], "name": r["name"], "total": round(r["total"]), "state": r["state"]["label"],
-                 "close": r["close"], "chg": r["chg"], "file": r["code"] in file_codes}
+                 "close": r["close"], "chg": r["chg"], "file": r["code"] in file_codes,
+                 "pk": [p["key"] for p in r["chart"]["patterns"] if p["key"] in SHAPE_KEYS],
+                 "pn": [p["name"] for p in r["chart"]["patterns"] if p["key"] in SHAPE_KEYS],
+                 "industry": r["industry"], "per": r["fund"].get("per"), "pbr": r["fund"].get("pbr"),
+                 "buy_low": r["lv"]["buy_low"], "buy_high": r["lv"]["buy_high"]}
                 for r in sorted(rows.values(), key=lambda r: -r["total"])],
     })
     us_out = dict(ov)
@@ -238,19 +247,42 @@ def card(r: dict) -> dict:
     }
 
 
-def stock_detail(r: dict) -> dict:
+def _frame(d, key, n, mas):
+    """일봉 표를 주봉·월봉으로 묶고 이동평균선을 붙인다. key: 'W-FRI' 또는 'M'."""
+    import pandas as pd
+    period = d.index.to_period(key)
+    g = d.groupby(period)
+    o = g.agg({"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"})
+    o.index = d.index.to_series().groupby(period).last().values
+    return _pack(o, n, mas)
+
+
+def _pack(o, n, mas):
+    lines = []
+    for win, name, color in mas:
+        s = o["Close"].rolling(win).mean().iloc[-n:]
+        lines.append({"name": name, "color": color,
+                      "data": [[o.index[-n:][i].strftime("%Y-%m-%d"), round(float(v), 1)] for i, v in enumerate(s) if v == v]})
+    t = o.iloc[-n:]
+    return {"candles": [[x.strftime("%Y-%m-%d"), float(a), float(b), float(c), float(e), float(f)]
+                        for x, (a, b, c, e, f) in zip(t.index, t[["Open", "High", "Low", "Close", "Volume"]].itertuples(index=False))],
+            "lines": lines}
+
+
+def stock_detail(r: dict, long=None) -> dict:
     d = r["d"].iloc[-CHART_DAYS:]
     t = [x.strftime("%Y-%m-%d") for x in d.index]
     db = next((p for p in r["chart"]["patterns"] if p["key"] == "double_bottom"), None)
-
-    def line(col):
-        return [[t[i], round(float(v), 1)] for i, v in enumerate(d[col]) if v == v]
+    base = long if long is not None and len(long) > 200 else r["d"][["Open", "High", "Low", "Close", "Volume"]]
+    tf = {
+        "일": {**_pack(r["d"], CHART_DAYS, [(20, "20일선", "#ffc94d"), (60, "60일선", "#8b5cff"), (120, "120일선", "#8a8fb8")])},
+        "주": _frame(base, "W-FRI", 260, [(20, "20주선", "#ffc94d"), (60, "60주선", "#8b5cff")]),
+        "월": _frame(base, "M", 72, [(12, "12개월선", "#ffc94d"), (24, "24개월선", "#8b5cff")]),
+    }
 
     return {
         **card(r),
-        "candles": [[t[i], o, h, lo, c, v] for i, (o, h, lo, c, v) in
-                    enumerate(d[["Open", "High", "Low", "Close", "Volume"]].itertuples(index=False))],
-        "ma": {"ma5": line("ma5"), "ma20": line("ma20"), "ma60": line("ma60")},
+        "tf": tf,
         "markers": pt.history_markers(r["d"], CHART_DAYS),
         "double_bottom": db,
         "patterns_full": r["chart"]["patterns"],
