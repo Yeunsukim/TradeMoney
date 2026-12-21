@@ -91,3 +91,39 @@ def test_downtrend_is_not_buy():
     lv = sg.levels(d, ch)
     assert sg.state(d, ch, lv)["code"] != "buy"
     assert any(n["key"] == "reverse" for n in ch["negatives"])
+
+
+def double_bottom_at(end_after_second_low):
+    """두 번째 바닥을 찍고 end 가격까지만 올라온 모양 (end가 낮을수록 '지금 바닥 자리')."""
+    p = [100.0] * 60
+    p += seg(100, 70, 30)
+    p += seg(70, 80, 10)
+    p += seg(80, 71, 10)
+    p += seg(71, end_after_second_low, 3)
+    return p
+
+
+def test_double_bottom_early_stage_is_detected_at_the_bottom():
+    # 두 번째 바닥(71)에서 막 올라온 자리 → 아직 반등 초반 = 'early'
+    d = pt.add_indicators(make(double_bottom_at(72.0), [1_000_000] * 60 + [1_300_000] * 30 + [900_000] * 23))
+    db = pt.find_double_bottom(d)
+    assert db is not None and db["stage"] == "early" and db["early"] is True
+    assert db["progress"] < 25
+    ch = pt.analyze(d)
+    lv = sg.levels(d, ch)
+    assert lv["basis"] == "쌍바닥 초기"
+    assert lv["stop"] < lv["buy_low"] <= lv["buy_high"] < lv["target1"] < lv["target2"], lv
+
+
+def test_double_bottom_midway_is_not_early():
+    d = pt.add_indicators(make(double_bottom_at(78.0)))
+    db = pt.find_double_bottom(d)
+    assert db is not None and db["stage"] == "forming" and db["early"] is False
+
+
+def test_early_stage_fails_when_bottom_breaks():
+    p = double_bottom_at(72.0) + seg(72, 66, 4)     # 두 번째 바닥을 깨고 내려감
+    d = pt.add_indicators(make(p))
+    db = pt.find_double_bottom(d)
+    assert db is None or db["bottom"] < 68          # 깨진 바닥을 '쌍바닥'으로 잡으면 안 됨
+

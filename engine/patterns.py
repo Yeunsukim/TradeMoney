@@ -47,69 +47,83 @@ def _local_minima(low: np.ndarray, w: int = 5, right_min: int = 2) -> list:
 def find_double_bottom(d: pd.DataFrame, lookback: int = 100) -> dict | None:
     """쌍바닥: 하락 → 첫 바닥 → 반등(넥라인) → 두 번째 바닥(비슷한 높이) → 반등.
 
-    stage = 'forming'  : 두 번째 바닥에서 반등 중 (넥라인 아직 못 넘음) — 이른 매수 자리
-    stage = 'breakout' : 넥라인을 넘음 — 확인된 매수 자리
+    stage = 'early'    : 지금 두 번째 바닥을 만들고 있는 중(바닥 근처, 반등 진행도 25% 미만) — 가장 이른 자리
+    stage = 'forming'  : 두 번째 바닥에서 반등이 진행 중 (넥라인 아직 못 넘음)
+    stage = 'breakout' : 넥라인을 넘음 — 확인된 자리(이미 상당히 진행)
     """
     d = d.iloc[-lookback:]
     n = len(d)
     if n < 40:
         return None
-    low, high, close, vol = (d[k].to_numpy() for k in ("Low", "High", "Close", "Volume"))
+    low, high, close, openp, vol = (d[k].to_numpy() for k in ("Low", "High", "Close", "Open", "Volume"))
     mins = _local_minima(low)
-    best = None
-    for j in reversed(mins):                       # 가장 최근 두 번째 바닥부터
+    jl = n - 8 + int(np.argmin(low[-8:]))           # 최근 8일 중 가장 낮은 날: 아직 반등 전이어도 두 번째 바닥 후보
+    mins = sorted(set(mins) | {jl})
+    last = close[-1]
+    ma5 = d["ma5"].iloc[-1]
+    for j in reversed(mins):                        # 가장 최근 두 번째 바닥부터
         if j < n - 25:
             break
         for i in reversed(mins):
             if i >= j - 10 or i < 5:
                 continue
             l1, l2 = low[i], low[j]
-            if abs(l2 - l1) / l1 > 0.04:           # 두 바닥 높이 차이 4% 이내
+            if abs(l2 - l1) / l1 > 0.04:            # 두 바닥 높이 차이 4% 이내
                 continue
-            if l1 > low[max(0, i - 30):i + 1].min():   # 첫 바닥은 직전 30일 중 가장 낮아야 함
+            if l1 > low[max(0, i - 30):i + 1].min():    # 첫 바닥은 직전 30일 중 가장 낮아야 함
                 continue
             base = min(l1, l2)
             between = slice(i + 1, j)
             neck_rel = int(np.argmax(high[between])) + i + 1
             neck = high[neck_rel]
-            if neck < max(l1, l2) * 1.08:          # 가운데 반등이 8% 이상이어야 의미 있음
+            if neck < max(l1, l2) * 1.08:           # 가운데 반등이 8% 이상이어야 의미 있음
                 continue
-            if low[between].min() < base * 0.98:   # 사이에 더 깊은 바닥이 있으면 아님
+            if low[between].min() < base * 0.98:    # 사이에 더 깊은 바닥이 있으면 아님
                 continue
             pre = high[max(0, i - 60):i]
             if len(pre) == 0 or pre.max() < l1 * 1.15:   # 첫 바닥 전에 15% 이상 하락이 있어야 '바닥'
                 continue
-            after_low = low[j + 1:]
-            if len(after_low) and after_low.min() < l2 * 0.98:  # 두 번째 바닥이 깨졌으면 무효
+            if len(low[j + 1:]) and low[j + 1:].min() < l2 * 0.98:   # 두 번째 바닥이 깨졌으면 무효
                 continue
-            last = close[-1]
-            if last < l2 * 1.01:                  # 아직 반등이 안 나옴
-                continue
+            prog = (last - l2) / (neck - l2)
             # 넥라인을 넘었다가 3% 넘게 다시 밀리면 '돌파 실패' → 반등 중으로 본다
             broke = (close[j + 1:] > neck).any() and last >= neck * 0.97
-            if broke and last > neck * 1.15:      # 이미 너무 많이 올라감
+            if broke and last > neck * 1.15:        # 이미 너무 많이 올라감
                 continue
             if broke:
                 stage, strength = "breakout", 85
                 if vol[-1] > np.nanmean(vol[-21:-1]) * 1.5:
                     strength += 7
+            elif prog < 0.25:
+                # 바닥 근처: 바닥을 지키고 있다는 근거(거래량 감소·양봉·5일선 회복)가 하나는 있어야 함
+                if not (vol[j] <= vol[i] * 1.1 or last > ma5 or close[-1] > openp[-1]):
+                    continue
+                stage, strength = "early", 82
+                if vol[j] < vol[i]:
+                    strength += 6                   # 두 번째 바닥 거래량이 더 적으면 전형적
+                if close[-1] > openp[-1]:
+                    strength += 4
             else:
                 stage, strength = "forming", 72
-                if vol[j] < vol[i]:                # 두 번째 바닥 거래량이 더 적으면 전형적
+                if vol[j] < vol[i]:
                     strength += 6
-                if last > d["ma5"].iloc[-1]:
+                if last > ma5:
                     strength += 5
-                # 넥라인 가까이 올라왔을수록 가산
-                prog = (last - l2) / (neck - l2)
                 strength += int(max(0, min(1, prog)) * 8)
             dates = d.index
-            best = {
+            up = (last / l2 - 1) * 100
+            names = {"early": "쌍바닥 초기(두 번째 바닥 확인 중)", "forming": "쌍바닥(두 번째 바닥 반등 중)", "breakout": "쌍바닥 돌파"}
+            tail = {"early": f" — 지금 바닥 위 {up:.1f}%. 바닥을 지키면 반등, 이탈하면 쌍바닥 실패",
+                    "forming": " — 넥라인을 넘으면 추세 전환 확인",
+                    "breakout": " — 넥라인을 넘었습니다"}[stage]
+            return {
                 "key": "double_bottom",
                 "stage": stage,
-                "name": "쌍바닥 돌파" if stage == "breakout" else "쌍바닥(두 번째 바닥 반등 중)",
-                "desc": (f"첫 바닥 {int(l1):,}원, 두 번째 바닥 {int(l2):,}원, 넥라인 {int(neck):,}원"
-                         + (" — 넥라인을 넘었습니다" if stage == "breakout" else " — 넥라인을 넘으면 추세 전환 확인")),
+                "early": stage == "early",
+                "name": names[stage],
+                "desc": f"첫 바닥 {int(l1):,}원, 두 번째 바닥 {int(l2):,}원, 넥라인 {int(neck):,}원" + tail,
                 "strength": min(strength, 98),
+                "progress": round(max(0.0, min(1.0, prog)) * 100) if not broke else 100,
                 "points": {
                     "b1": [dates[i].strftime("%Y-%m-%d"), float(l1)],
                     "b2": [dates[j].strftime("%Y-%m-%d"), float(l2)],
@@ -118,8 +132,7 @@ def find_double_bottom(d: pd.DataFrame, lookback: int = 100) -> dict | None:
                 "neck": float(neck),
                 "bottom": float(min(l1, l2)),
             }
-            return best
-    return best
+    return None
 
 
 def find_pullback(d: pd.DataFrame) -> dict | None:
@@ -138,7 +151,7 @@ def find_pullback(d: pd.DataFrame) -> dict | None:
     if not (d["Volume"].iloc[-3:].mean() < r["vol_ma20"] * 0.85):
         return None
     strength = 65 + (10 if r["Close"] > r["Open"] else 0) + (5 if d["ma60"].iloc[-1] > d["ma60"].iloc[-6] else 0)
-    return {"key": "pullback", "name": "눌림목",
+    return {"key": "pullback", "early": True, "name": "눌림목",
             "desc": f"상승 추세 중 고점 대비 {drop*100:.0f}% 쉬고 20일선({int(r['ma20']):,}원) 지지, 거래량 감소",
             "strength": strength}
 
@@ -148,10 +161,15 @@ def find_golden_cross(d: pd.DataFrame) -> dict | None:
     up = (m5 > m20) & (m5.shift(1) <= m20.shift(1))
     if up.iloc[-3:].any():
         s = 55 + (10 if m20.iloc[-1] > m60.iloc[-1] else 0)
-        return {"key": "golden_cross", "name": "골든크로스(5일↗20일)", "desc": "5일선이 20일선을 위로 뚫음", "strength": s}
+        return {"key": "golden_cross", "early": False, "name": "골든크로스(5일↗20일)", "desc": "5일선이 20일선을 위로 뚫음", "strength": s}
     up2 = (m20 > m60) & (m20.shift(1) <= m60.shift(1))
     if up2.iloc[-5:].any():
-        return {"key": "golden_cross", "name": "골든크로스(20일↗60일)", "desc": "20일선이 60일선을 위로 뚫음(중기 추세 전환)", "strength": 62}
+        return {"key": "golden_cross", "early": False, "name": "골든크로스(20일↗60일)", "desc": "20일선이 60일선을 위로 뚫음(중기 추세 전환)", "strength": 62}
+    # 임박: 5일선이 20일선 바로 아래까지 올라옴 (격차 1% 이내, 5일선 상승 중, 큰 추세가 죽지 않음)
+    gap = (m20.iloc[-1] - m5.iloc[-1]) / m20.iloc[-1]
+    if 0 < gap < 0.01 and m5.iloc[-1] > m5.iloc[-4] and m20.iloc[-1] >= m60.iloc[-1] * 0.98:
+        return {"key": "golden_cross", "early": True, "name": "골든크로스 임박",
+                "desc": f"5일선이 20일선 {gap*100:.1f}% 아래까지 올라옴 — 곧 뚫을 수 있음(못 뚫고 꺾일 수도 있음)", "strength": 50}
     return None
 
 
@@ -164,8 +182,12 @@ def find_box_breakout(d: pd.DataFrame) -> dict | None:
         return None
     r = d.iloc[-1]
     if r["Close"] > hi and r["Volume"] > d["vol_ma20"].iloc[-2] * 1.5:
-        return {"key": "box_breakout", "name": "박스권 돌파",
+        return {"key": "box_breakout", "early": False, "name": "박스권 돌파",
                 "desc": f"두 달 가까이 {int(lo):,}~{int(hi):,}원 사이에 갇혀 있다가 거래량 실어 돌파", "strength": 75}
+    # 돌파 직전: 박스 위쪽 3% 안쪽까지 올라와 있고 아직 못 넘음
+    if hi * 0.97 <= r["Close"] <= hi and r["Close"] > (hi + lo) / 2:
+        return {"key": "box_breakout", "early": True, "name": "박스권 돌파 직전",
+                "desc": f"{int(lo):,}~{int(hi):,}원 박스의 위쪽 끝({int(hi):,}원)까지 {(hi/r['Close']-1)*100:.1f}% 남음 — 넘으면 돌파, 밀리면 박스 안으로", "strength": 55}
     return None
 
 
@@ -181,7 +203,10 @@ def find_volume_spike(d: pd.DataFrame) -> dict | None:
 def find_rsi_rebound(d: pd.DataFrame) -> dict | None:
     rsi = d["rsi"]
     if rsi.iloc[-6:-1].min() < 30 and rsi.iloc[-1] > rsi.iloc[-2] and rsi.iloc[-1] > 30:
-        return {"key": "rsi_rebound", "name": "과매도 반등", "desc": f"RSI가 30 아래(많이 빠짐)에서 {rsi.iloc[-1]:.0f}로 반등", "strength": 55}
+        return {"key": "rsi_rebound", "early": False, "name": "과매도 반등", "desc": f"RSI가 30 아래(많이 빠짐)에서 {rsi.iloc[-1]:.0f}로 반등", "strength": 55}
+    if rsi.iloc[-1] < 30:
+        return {"key": "rsi_rebound", "early": True, "name": "과매도 구간(반등 대기)",
+                "desc": f"RSI {rsi.iloc[-1]:.0f}로 많이 빠진 상태 — 아직 반등 확인 전이라 위험이 큼", "strength": 40}
     return None
 
 

@@ -127,6 +127,7 @@ def main():
         if code in rows and code not in cand and len(cand) < N_NEWS_CANDIDATES + 15:
             cand.append(code)
     mystyle_pool = [r for r in ranked if r["good_value"] and any(p["key"] == "double_bottom" for p in r["chart"]["patterns"])]
+    mystyle_pool.sort(key=lambda r: not any(p["key"] == "double_bottom" and p.get("early") for p in r["chart"]["patterns"]))   # 지금 바닥 자리 먼저
     for r in mystyle_pool[:20]:
         if r["code"] not in cand:
             cand.append(r["code"])
@@ -162,8 +163,9 @@ def main():
     mystyle = sorted([r for r in judged_rows
                       if r["good_value"] and r["state"]["code"] != "sell" and r["nscore"] >= 40
                       and any(p["key"] == "double_bottom" for p in r["chart"]["patterns"])],
-                     key=lambda r: -(next(p["strength"] for p in r["chart"]["patterns"] if p["key"] == "double_bottom")
-                                     + r["vscore"]))[:N_MYSTYLE]
+                     key=lambda r: (not next(p for p in r["chart"]["patterns"] if p["key"] == "double_bottom").get("early"),
+                                    -(next(p["strength"] for p in r["chart"]["patterns"] if p["key"] == "double_bottom")
+                                      + r["vscore"])))[:N_MYSTYLE]
     log(f"추천 {len(picks)}개, 내 스타일 {len(mystyle)}개")
 
     # 7) 결과 파일
@@ -202,6 +204,8 @@ def main():
                  "close": r["close"], "chg": r["chg"], "file": r["code"] in file_codes,
                  "pk": [p["key"] for p in r["chart"]["patterns"] if p["key"] in SHAPE_KEYS],
                  "pn": [p["name"] for p in r["chart"]["patterns"] if p["key"] in SHAPE_KEYS],
+                 "pe": [p["key"] for p in r["chart"]["patterns"] if p["key"] in SHAPE_KEYS and p.get("early")],
+                 "prog": next((p.get("progress") for p in r["chart"]["patterns"] if p["key"] == "double_bottom"), None),
                  "industry": r["industry"], "per": r["fund"].get("per"), "pbr": r["fund"].get("pbr"),
                  "buy_low": r["lv"]["buy_low"], "buy_high": r["lv"]["buy_high"]}
                 for r in sorted(rows.values(), key=lambda r: -r["total"])],
@@ -238,6 +242,7 @@ def card(r: dict) -> dict:
                    "news": round(r["nscore"]), "us": round(r["uscore"])},
         "state": r["state"], "lv": r["lv"],
         "patterns": [p["name"] for p in r["chart"]["patterns"][:3]],
+        "early": [p["name"] for p in r["chart"]["patterns"][:3] if p.get("early")],
         "fund": {"per": f.get("per"), "pbr": f.get("pbr"), "roe": f.get("roe")},
         "why_value": r["vwhy"][:2],
         "why_chart": [p["desc"] for p in r["chart"]["patterns"][:1]],

@@ -29,11 +29,11 @@ def levels(d: pd.DataFrame, chart: dict) -> dict:
     pb = next((p for p in chart["patterns"] if p["key"] == "pullback"), None)
     basis = "일반"
 
-    if db and db["stage"] == "forming":
-        basis = "쌍바닥(반등 중)"
+    if db and db["stage"] in ("early", "forming"):
+        basis = "쌍바닥 초기" if db["stage"] == "early" else "쌍바닥(반등 중)"
         bottom, neck = db["bottom"], db["neck"]
         # 매수 구간 = 두 번째 바닥 근처 (바닥~넥라인 사이 아래쪽 35%까지)
-        buy_low, buy_high = bottom * 1.01, bottom + (neck - bottom) * 0.35
+        buy_low, buy_high = min(bottom * 1.01, close), bottom + (neck - bottom) * 0.35
         stop = bottom * 0.97
         target1, target2 = neck, neck + (neck - bottom)
     elif db and db["stage"] == "breakout":
@@ -88,17 +88,23 @@ def state(d: pd.DataFrame, chart: dict, lv: dict) -> dict:
     neg = {x["key"] for x in chart["negatives"]}
     rsi = float(r["rsi"]) if not np.isnan(r["rsi"]) else 50
     below20 = close < r["ma20"]
+    # 쌍바닥 초기(두 번째 바닥 확인 중)는 원래 하락 추세 안쪽이라 '역배열·데드크로스'로 매도 처리하지 않는다.
+    early_db = any(p["key"] == "double_bottom" and p.get("stage") == "early" for p in chart["patterns"])
 
-    if ("dead_cross" in neg and below20) or ("reverse" in neg and below20) or rsi > 80:
-        why = "과열이라 차익 실현 구간" if rsi > 80 else "단기 추세가 꺾여 20일선 아래"
-        return {"code": "sell", "label": "매도", "why": why}
+    if rsi > 80:
+        return {"code": "sell", "label": "매도", "why": "과열이라 차익 실현 구간"}
+    if not early_db and (("dead_cross" in neg and below20) or ("reverse" in neg and below20)):
+        return {"code": "sell", "label": "매도", "why": "단기 추세가 꺾여 20일선 아래"}
     in_zone = close <= lv["buy_high"] * 1.02
-    if chart["score"] >= 55 and "dead_cross" not in neg and rsi < 75 and lv["rr"] >= 1.3:
+    ok_cross = early_db or "dead_cross" not in neg
+    if chart["score"] >= 55 and ok_cross and rsi < 75 and lv["rr"] >= 1.3:
         if in_zone and lv["stop_pct"] >= -10:
-            return {"code": "buy", "label": "매수", "why": f"{lv['basis']} 매수 구간 안 (기대수익/위험 {lv['rr']:.1f}배)"}
+            why = (f"쌍바닥 두 번째 바닥 자리 — 바닥({lv['stop']:,}원 위)을 지키면 반등, 이탈하면 손절 (기대수익/위험 {lv['rr']:.1f}배)"
+                   if early_db else f"{lv['basis']} 매수 구간 안 (기대수익/위험 {lv['rr']:.1f}배)")
+            return {"code": "buy", "label": "매수", "why": why}
         if in_zone:
             return {"code": "wait", "label": "관망", "why": f"손절 폭이 {lv['stop_pct']}%로 커서 비중을 줄이거나 기다리기"}
-        if lv.get("neck") and lv["basis"].startswith("쌍바닥(반등"):
+        if lv.get("neck") and lv["basis"].startswith(("쌍바닥(반등", "쌍바닥 초기")):
             return {"code": "wait", "label": "관망",
                     "why": f"두 번째 바닥에서 이미 올라옴 — {lv['buy_high']:,}원 아래로 눌리거나 넥라인 {lv['neck']:,}원 돌파 확인 시 매수"}
         return {"code": "wait", "label": "관망",
@@ -114,7 +120,7 @@ def risks(d: pd.DataFrame, chart: dict, lv: dict, fund: dict, ind_avg: dict) -> 
     close = float(r["Close"])
     out = [x["name"] for x in chart["negatives"]]
     db = next((p for p in chart["patterns"] if p["key"] == "double_bottom"), None)
-    if db and db["stage"] == "forming":
+    if db and db["stage"] in ("early", "forming"):
         out.append(f"넥라인 {int(db['neck']):,}원을 아직 못 넘음 — 다시 바닥을 깨면 쌍바닥 실패")
     chg20 = close / float(d["Close"].iloc[-21]) - 1 if len(d) > 21 else 0
     if chg20 > 0.30:
