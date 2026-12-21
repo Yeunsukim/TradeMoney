@@ -45,7 +45,7 @@ a { color: var(--cyan); text-decoration: none; }
 .brand { font-weight: 800; font-size: calc(15px * var(--fs)); letter-spacing: -.3px; }
 .brand i { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .brand b { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.meta { flex: 0 0 100%; text-align: left; order: 9; font-size: calc(11px * var(--fs)); color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meta { flex: 0 0 100%; text-align: left; order: 9; line-height: 1.6; font-size: calc(11px * var(--fs)); color: var(--sub); white-space: normal; }
 .icon-btn { min-width: 34px; height: 34px; padding: 0 4px; border-radius: 10px; background: var(--glass); border: 1px solid var(--line); display: grid; place-items: center; font-size: calc(13px * var(--fs)); flex: none; }
 
 main { padding: 10px 10px 16px; max-width: 640px; margin: 0 auto; }
@@ -180,3 +180,13 @@ main { padding: 10px 10px 16px; max-width: 640px; margin: 0 auto; }
   transform: translateY(-60px); transition: transform .18s; padding: 8px 0; border-radius: 0 0 14px 14px;
   background: rgba(34, 211, 238, .16); border: 1px solid rgba(34,211,238,.35); border-top: 0; color: var(--cyan);
   font-size: calc(12px * var(--fs)); font-weight: 700; pointer-events: none; backdrop-filter: blur(10px); }
+
+/* 글씨 크기 버튼: 엄지가 닿는 화면 아래(탭 바로 위) 오른쪽에 떠 있음 */
+.fab { position: fixed; right: 10px; bottom: calc(var(--navh) + 10px); z-index: 45; display: flex; gap: 6px;
+  padding: 5px; border-radius: 999px; background: rgba(13, 13, 38, .88); border: 1px solid var(--line);
+  backdrop-filter: blur(12px); box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+.fab button { min-width: 48px; height: 40px; border-radius: 999px; background: var(--glass2); color: var(--text);
+  font-weight: 800; font-size: 15px; display: inline-flex; align-items: baseline; justify-content: center; padding-top: 9px; }
+.fab button small { font-size: 12px; }
+.fab button:active { background: var(--violet); }
+.toast { bottom: calc(var(--navh) + 64px) !important; }
