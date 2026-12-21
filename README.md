@@ -25,7 +25,8 @@
 | `engine/track_record.py` | 성적표 |
 | `engine/config.py` | 점수 비중·거르는 기준 (여기서 조정) |
 | `docs/` | 휴대폰 화면 |
-| `.github/workflows/update.yml` | 평일 07:30 / 12:00 / 16:00 자동 실행 |
+| `.github/workflows/update.yml` | 평일 07:40 · 08:40 · 10:00 · 12:00 · 14:00 · 15:20 · 17:40 · 19:40 자동 실행 |
+| `worker/price-proxy.js` | 실시간 시세 중계기 (Cloudflare Workers, 무료) |
 
 ## 내 컴퓨터에서 돌리기
 ```

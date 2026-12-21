@@ -54,11 +54,14 @@ function fitNav() {
   const h = $(".tabs").offsetHeight;
   document.documentElement.style.setProperty("--navh", h + "px");
 }
+async function loadData() {
+  [D.today, D.us, D.record, D.paper] = await Promise.all([get("today.json"), get("us_overnight.json"), get("track_record.json"), get("paper.json")]);
+}
 async function boot() {
   applyFs(store.get("tm_fs", 2));
   fitNav();
   new ResizeObserver(fitNav).observe($(".tabs"));
-  [D.today, D.us, D.record, D.paper] = await Promise.all([get("today.json"), get("us_overnight.json"), get("track_record.json"), get("paper.json")]);
+  await loadData();
   const t = D.today;
   setMeta();
   render();
@@ -392,7 +395,7 @@ function renderHelp() {
     <p>60점 미만은 추천하지 않고, 기대수익/위험이 낮으면 점수를 깎습니다.</p>
 
     <h3>AI 뉴스는 언제 가져오나</h3>
-    <p>평일 <b>아침 7:30 · 낮 12:00 · 오후 4:00</b>에 자동으로 분석하면서 그때 가져옵니다. 점수 상위 후보 약 60~75종목의 최근 4일 뉴스와 오늘의 '특징주' 기사를 모아 Claude가 한 번에 판단합니다. 화면 맨 위 "분석 ○○" 시각이 마지막 갱신 시각입니다. 장중 새 뉴스는 다음 분석 때 반영됩니다.</p>
+    <p>평일 <b>7:40 · 8:40 · 10:00 · 12:00 · 14:00 · 15:20 · 17:40 · 19:40</b>에 자동으로 분석하면서 그때 가져옵니다. (GitHub 사정으로 몇 분 늦을 수 있습니다.) 점수 상위 후보 약 60~75종목의 최근 4일 뉴스와 오늘의 '특징주' 기사를 모아 Claude가 한 번에 판단합니다. 화면 맨 위 "분석 ○○" 시각이 마지막 갱신 시각입니다. 장중 새 뉴스는 다음 분석 때 반영됩니다.</p>
 
     <h3>차트 모양</h3>
     <ul>${SHAPES.map(([, n, d]) => `<li><b>${n}</b> — ${d}</li>`).join("")}</ul>
@@ -629,6 +632,54 @@ function startLive() {
   loop();
   document.addEventListener("visibilitychange", () => { if (!document.hidden) pollNow(); });
 }
+
+/* ---------- 당겨서 새로고침 (홈 화면 앱에서는 폰 기본 기능이 막혀 있어 직접 만듦) ---------- */
+async function refreshAll() {
+  const ind = $("#ptr");
+  ind.textContent = "불러오는 중…";
+  ind.style.transform = "translateY(0)";
+  const open = curStock && !$("#detail").hidden ? curStock.code : null;
+  D.files = {};
+  await loadData();
+  setMeta();
+  if (open) await openDetail(open); else render();
+  if (!$("#help").hidden) $("#help").innerHTML = renderHelp();
+  if (!$("#search").hidden) renderSearch();
+  pollNow();
+  ind.style.transform = "";
+  toast(D.today ? `새로고침 완료 · 분석 ${D.today.updated}` : "자료를 불러오지 못했습니다");
+}
+(function pullToRefresh() {
+  let y0 = null, dy = 0, busy = false;
+  const ind = () => $("#ptr");
+  const scroller = () => {
+    for (const id of ["#detail", "#help", "#search"]) { const s = $(id); if (!s.hidden) return s; }
+    return null;                               // 겹친 화면이 없으면 페이지 전체
+  };
+  const atTop = () => { const s = scroller(); return (s ? s.scrollTop : window.scrollY) <= 0; };
+  document.addEventListener("touchstart", (e) => {
+    if (busy || e.touches.length !== 1 || !atTop()) { y0 = null; return; }
+    y0 = e.touches[0].clientY; dy = 0;
+  }, { passive: true });
+  document.addEventListener("touchmove", (e) => {
+    if (y0 == null || busy) return;
+    dy = e.touches[0].clientY - y0;
+    if (dy <= 0) { ind().style.transform = ""; return; }
+    if (!atTop()) { y0 = null; return; }
+    if (e.cancelable) e.preventDefault();
+    const pull = Math.min(dy * 0.5, 90);
+    ind().style.transform = `translateY(${pull}px)`;
+    ind().textContent = dy > 110 ? "놓으면 새로고침" : "↓ 당겨서 새로고침";
+  }, { passive: false });
+  document.addEventListener("touchend", async () => {
+    if (y0 == null) return;
+    const go = dy > 110;
+    y0 = null;
+    if (!go) { ind().style.transform = ""; return; }
+    busy = true;
+    try { await refreshAll(); } finally { busy = false; }
+  });
+})();
 
 /* ---------- 누르기 처리 (모두 한 번 누르기) ---------- */
 document.addEventListener("click", (e) => {

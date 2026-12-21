@@ -1,3 +1,2 @@
-﻿// ?ㅼ떆媛??쒖꽭 以묎퀎湲?二쇱냼. 鍮꾩썙 ?먮㈃ '遺꾩꽍 ?쒖젏 媛寃?留?蹂댁뿬 以띾땲??
-// 以묎퀎湲?worker/price-proxy.js)瑜?Cloudflare???щ┛ ??諛쏆? 二쇱냼瑜??ш린???ｌ뒿?덈떎. ?? "https://trademoney-price.?댁씠由?workers.dev"
-window.TM_PRICE_API = "";
+﻿// 실시간 시세 중계기 주소 (worker/price-proxy.js 를 Cloudflare에 올린 것). 비우면 '분석 시점 가격'만 보여 줍니다.
+window.TM_PRICE_API = "https://trademoney-price.heartlog-push.workers.dev/";

@@ -22,7 +22,7 @@
   --r: 14px;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; background: var(--bg); color: var(--text); }
+html, body { overscroll-behavior-y: contain; margin: 0; background: var(--bg); color: var(--text); }
 body {
   font-size: calc(13px * var(--fs)); line-height: 1.45; font-family: "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
   touch-action: manipulation;
@@ -175,3 +175,8 @@ main { padding: 10px 10px 16px; max-width: 640px; margin: 0 auto; }
 .help p, .help li { color: #c9cdf0; margin: 3px 0; }
 .help ul { padding-left: 18px; margin: 4px 0; }
 .sheet-body.help { padding-bottom: 40px; }
+
+#ptr { position: fixed; top: 0; left: 50%; margin-left: -70px; width: 140px; text-align: center; z-index: 60;
+  transform: translateY(-60px); transition: transform .18s; padding: 8px 0; border-radius: 0 0 14px 14px;
+  background: rgba(34, 211, 238, .16); border: 1px solid rgba(34,211,238,.35); border-top: 0; color: var(--cyan);
+  font-size: calc(12px * var(--fs)); font-weight: 700; pointer-events: none; backdrop-filter: blur(10px); }
