@@ -1,0 +1,6 @@
+# 분석 결과는 자동 실행이 매번 새로 만들어 화면에 올리므로 저장소에 넣지 않음
+docs/data/
+__pycache__/
+.pytest_cache/
+.claude/settings.local.json
+.env

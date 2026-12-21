@@ -1,0 +1,8 @@
+finance-datareader>=0.9.90
+yfinance>=0.2.50
+pandas>=2.2
+numpy>=1.26
+requests>=2.31
+feedparser>=6.0
+holidays>=0.60
+pytest>=8.0
