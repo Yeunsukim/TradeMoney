@@ -173,6 +173,35 @@ function renderPaper() {
       <button data-pmode="mine" class="${paperMode === "mine" ? "on" : ""}">내 모의투자</button></div>
     ${paperMode === "auto" ? renderAutoPaper() : renderMyPaper()}`;
 }
+/* 오늘 산 종목 (모의투자 맨 위) */
+function todayBuys(p) {
+  const today = (D.today?.updated || "").slice(0, 10);
+  const buys = (p.trades || []).filter((t) => t.side === "매수" && t.date === today);
+  if (!buys.length) {
+    const last = [...(p.trades || [])].reverse().find((t) => t.side === "매수");
+    return `<div class="sec"><h2><i class="fa-solid fa-cart-shopping" style="color:var(--buy)"></i> 오늘 산 종목</h2></div>
+      <div class="note">오늘은 새로 산 종목이 없습니다.${last ? ` (가장 최근 매수: ${esc(last.date)})` : ""}${(D.today?.session || "").startsWith("아침") ? " 장 시작 전 분석에서는 사고팔지 않습니다." : ""}</div>`;
+  }
+  const total = buys.reduce((s, t) => s + t.qty * t.price, 0);
+  const byCode = new Map((p.positions || []).map((x) => [x.code, x]));
+  return `
+    <div class="sec"><h2><i class="fa-solid fa-cart-shopping" style="color:var(--buy)"></i> 오늘 산 종목 ${buys.length}개</h2><small>투자금 ${fmt(Math.round(total))}원</small></div>
+    <div class="card list">${buys.map((t) => {
+      const x = byCode.get(t.code);
+      return `
+      <div class="item" data-code="${t.code}">
+        <div class="grow">
+          <div class="row"><span class="name">${esc(t.name)}</span><span class="code">${t.code}</span></div>
+          <div class="small">${t.qty}주 × ${fmt(t.price)}원 = <b>${fmt(Math.round(t.qty * t.price))}원</b></div>
+          <div class="small">${esc(t.reason || "")}${x ? ` · 손절 ${fmt(x.stop)} · 목표 ${fmt(x.target1)}` : ""}</div>
+        </div>
+        <div style="text-align:right">
+          ${x ? `<div class="num ${cls(x.ret)}"><b>${pct(x.ret)}</b></div><div class="small num ${cls(x.ret)}">지금 ${fmt(x.last)}</div>` : ""}
+        </div>
+      </div>`;
+    }).join("")}</div>
+    <div class="small" style="margin:4px 2px 0">산 값은 분석한 시점의 가격이고, 매수 수수료(0.015%)는 현금에서 따로 빠집니다. 종목을 누르면 차트와 매매 시점이 나옵니다.</div>`;
+}
 function renderAutoPaper() {
   const p = D.paper;
   if (!p) return empty("자동 모의투자 기록이 아직 없습니다", "fa-robot");
@@ -189,6 +218,7 @@ function renderAutoPaper() {
       ${p.equity_curve.length >= 2 ? `<div id="eq" class="chart" style="height:170px"></div>` : `<div class="note" style="margin-top:10px">수익 그래프는 기록이 이틀 이상 쌓이면 그려집니다.</div>`}
       <div class="legend"><span><i style="background:var(--cyan)"></i>프로그램</span><span><i style="background:#8a8fb8"></i>코스피(같은 출발)</span></div>
     </div>
+    ${todayBuys(p)}
     <div class="sec"><h2>보유 종목</h2><small>현금 ${fmt(p.cash)}원</small></div>
     ${p.positions.length ? p.positions.map((x) => `
       <div class="card tap" data-code="${x.code}">
