@@ -29,7 +29,7 @@ from config import (CHART_DAYS, N_MYSTYLE, N_NEWS_CANDIDATES, N_PICKS, N_STOCK_F
 from util import now_kst, save_json  # noqa: E402
 
 PICK_MIN_TOTAL = 60   # 이 점수 미만이면 추천하지 않음 (억지로 채우지 않기)
-SHAPE_KEYS = {"double_bottom", "pullback", "box_breakout", "golden_cross", "rsi_rebound"}   # '모양별 보기'에 쓰는 모양
+SHAPE_KEYS = {"double_bottom", "pullback", "box_breakout", "golden_cross", "rsi_rebound", "aligned"}   # '모양별 보기'에 쓰는 모양
 
 
 def is_trading_day(dt) -> bool:

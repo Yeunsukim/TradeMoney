@@ -127,3 +127,20 @@ def test_early_stage_fails_when_bottom_breaks():
     db = pt.find_double_bottom(d)
     assert db is None or db["bottom"] < 68          # 깨진 바닥을 '쌍바닥'으로 잡으면 안 됨
 
+
+
+def test_aligned_just_switched_is_early():
+    p = list(np.linspace(100, 60, 130)) + list(np.linspace(60, 140, 60))
+    d = pt.add_indicators(make(p))
+    a = ((d["ma5"] > d["ma20"]) & (d["ma20"] > d["ma60"]) & (d["ma60"] > d["ma120"])).to_numpy()
+    first = int(np.argmax(a))                         # 처음 정배열이 된 날
+    assert a[first] and not a[first - 1]
+    early = pt.find_aligned(d.iloc[:first + 3])       # 전환 3일째
+    assert early is not None and early["early"] is True
+    late = pt.find_aligned(d)                         # 한참 뒤
+    assert late is not None and late["early"] is False
+
+
+def test_aligned_absent_in_downtrend():
+    d = pt.add_indicators(make(list(np.linspace(100, 50, 150))))
+    assert pt.find_aligned(d) is None

@@ -211,10 +211,20 @@ def find_rsi_rebound(d: pd.DataFrame) -> dict | None:
 
 
 def find_aligned(d: pd.DataFrame) -> dict | None:
+    """정배열: 5·20·60·120일선이 위에서부터 차례로. 최근 5일 안에 새로 된 것은 '전환'(early)."""
+    a = ((d["ma5"] > d["ma20"]) & (d["ma20"] > d["ma60"]) & (d["ma60"] > d["ma120"])).to_numpy()
+    if not a[-1]:
+        return None
+    run = 0
+    for v in a[::-1]:                    # 지금까지 연속으로 정배열인 날 수
+        if not v:
+            break
+        run += 1
     r = d.iloc[-1]
-    if r["ma5"] > r["ma20"] > r["ma60"] > r["ma120"]:
-        return {"key": "aligned", "name": "정배열", "desc": "5·20·60·120일선이 위에서부터 차례로(상승 추세)", "strength": 50}
-    return None
+    if run <= 5 and r["Close"] > r["ma20"]:
+        return {"key": "aligned", "early": True, "name": "정배열 전환(막 바뀜)",
+                "desc": f"5·20·60·120일선이 {run}일 전부터 정배열로 바뀜 — 하락·횡보 뒤 추세가 막 올라서는 자리", "strength": 70}
+    return {"key": "aligned", "early": False, "name": "정배열", "desc": f"5·20·60·120일선이 {run}일째 정배열(상승 추세 유지 중)", "strength": 50}
 
 
 def negatives(d: pd.DataFrame) -> list:
